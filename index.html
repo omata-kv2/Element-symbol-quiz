@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <title>元素記号クイズ - Ultimate Edition</title>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <style>
+        :root {
+            --primary: #2563eb; 
+            --correct: #22c55e; 
+            --incorrect: #ef4444; 
+            --expert: #f97316;
+            --bg: #f8fafc;
+        }
+        body { font-family: 'Helvetica Neue', Arial, sans-serif; background: var(--bg); display: flex; flex-direction: column; align-items: center; min-height: 100vh; margin: 0; padding: 20px; }
+        
+        .screen { display: none; width: 100%; max-width: 650px; background: white; padding: 30px; border-radius: 24px; box-shadow: 0 20px 40px rgba(0,0,0,0.1); position: relative; }
+        .active { display: block; }
+        
+        h1 { text-align: center; color: #1e293b; font-size: 2.2rem; margin-top: 0; }
+
+        /* 難易度設定エリア */
+        .panel { background: #f1f5f9; padding: 20px; border-radius: 16px; margin-bottom: 20px; border: 1px solid #e2e8f0; }
+        .level-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+        .level-item { display: flex; align-items: center; gap: 8px; padding: 12px; background: white; border-radius: 10px; cursor: pointer; border: 2px solid transparent; transition: 0.2s; }
+        .level-item:hover { border-color: var(--primary); }
+        .level-item input { width: 18px; height: 18px; cursor: pointer; }
+
+        /* 玄人の炎 */
+        .expert-flame-active { color: var(--expert); font-weight: bold; animation: flame-shake 0.5s infinite; }
+        @keyframes flame-shake { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.05); } }
+
+        /* プログレスバー */
+        .progress-wrapper { width: 100%; height: 10px; background: #e2e8f0; border-radius: 5px; margin-bottom: 20px; overflow: hidden; }
+        #progress-fill { height: 100%; width: 0%; background: var(--primary); transition: width 0.3s ease; }
+
+        /* クイズコンテンツ */
+        .quiz-area { position: relative; text-align: center; padding: 40px 0; min-height: 300px; z-index: 1; }
+        .shell-bg { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); font-size: 10rem; font-weight: 900; color: rgba(37, 99, 235, 0.05); z-index: -1; pointer-events: none; }
+        .meta-tags { display: flex; justify-content: center; gap: 8px; margin-bottom: 20px; }
+        .tag { background: #dbeafe; color: #1e40af; padding: 6px 14px; border-radius: 99px; font-size: 0.85rem; font-weight: 600; }
+        
+        .q-display { font-size: 4.5rem; font-weight: bold; color: #0f172a; margin-bottom: 30px; }
+
+        /* 回答ボタン */
+        .option-btn { width: 100%; padding: 16px; margin-bottom: 12px; border: 2px solid #e2e8f0; border-radius: 14px; background: white; font-size: 1.15rem; font-weight: 500; cursor: pointer; transition: all 0.2s; text-align: left; }
+        .option-btn:hover { background: #f8fafc; border-color: #cbd5e1; }
+        
+        /* 正誤アニメーション */
+        .btn-correct { background: var(--correct) !important; border-color: var(--correct) !important; color: white !important; }
+        .btn-incorrect { background: var(--incorrect) !important; border-color: var(--incorrect) !important; color: white !important; }
+
+        .main-btn { width: 100%; padding: 18px; border: none; border-radius: 14px; font-size: 1.2rem; font-weight: bold; cursor: pointer; transition: 0.2s; }
+        .start-btn { background: var(--primary); color: white; margin-top: 10px; }
+        .start-btn:hover { background: #1d4ed8; }
+        .exit-btn { position: fixed; bottom: 20px; right: 20px; background: #64748b; color: white; border: none; padding: 10px 20px; border-radius: 8px; cursor: pointer; }
+
+        .result-item { padding: 12px; border-bottom: 1px solid #f1f5f9; display: flex; justify-content: space-between; }
+        .result-item.wrong { background: #fff1f2; }
+    </style>
+</head>
+<body>
+
+    <!-- HOME SCREEN -->
+    <div id="home-screen" class="screen active">
+        <h1>元素記号クイズ</h1>
+        
+        <p style="font-weight: bold;">1. 難易度を選択 (複数可)</p>
+        <div class="panel">
+            <div class="level-grid" id="level-container">
+                <label class="level-item"><input type="checkbox" class="lv-cb" data-min="1" data-max="20" value="1"> 初級 (1-20)</label>
+                <label class="level-item"><input type="checkbox" class="lv-cb" data-min="21" data-max="36" value="2"> 中級 (21-36)</label>
+                <label class="level-item"><input type="checkbox" class="lv-cb" data-min="37" data-max="54" value="3"> 上級 (37-54)</label>
+                <label class="level-item"><input type="checkbox" class="lv-cb" data-min="55" data-max="86" value="4"> 名人 (55-86)</label>
+                <label class="level-item"><input type="checkbox" class="lv-cb" data-min="87" data-max="118" value="5"> 達人 (87-118)</label>
+                <label class="level-item" id="expert-label"><input type="checkbox" id="expert-cb" value="6"> <span id="expert-text">玄人 (すべて)</span></label>
+            </div>
+        </div>
+
+        <p style="font-weight: bold;">2. クイズ設定</p>
+        <div class="panel" style="display:flex; flex-direction:column; gap:15px;">
+            <label style="cursor:pointer; display:flex; align-items:center; gap:10px;">
+                <input type="checkbox" id="shuffle-toggle" style="width:20px; height:20px;"> すべての出題順をシャッフルする
+            </label>
+            <div style="border-top: 1px solid #e2e8f0; pt:15px;">
+                <p style="margin-top:10px; font-size:0.9rem;">形式：</p>
+                <label><input type="radio" name="format" value="sym2name" checked> 元素記号 → 元素名</label><br>
+                <label><input type="radio" name="format" value="name2sym"> 元素名 → 元素記号</label><br>
+                <label><input type="radio" name="format" value="num2both"> 元素番号 → 記号と名前</label>
+            </div>
+        </div>
+
+        <button class="main-btn start-btn" onclick="initQuiz(false)">クイズを開始する</button>
+        <button class="exit-btn" onclick="handleExit()">クイズを終了する</button>
+    </div>
+
+    <!-- QUIZ SCREEN -->
+    <div id="quiz-screen" class="screen">
+        <div class="progress-wrapper"><div id="progress-fill"></div></div>
+        <div id="q-header" style="display:flex; justify-content:space-between; color:#64748b; font-weight:bold;">
+            <span id="q-count-display">0 / 0</span>
+            <span id="q-num-display">No. --</span>
+        </div>
+        <div class="quiz-area">
+            <div class="shell-bg" id="shell-display">1</div>
+            <div class="meta-tags" id="tag-container"></div>
+            <div class="q-display" id="q-main">H</div>
+            <div id="options-grid"></div>
+        </div>
+    </div>
+
+    <!-- RESULT SCREEN -->
+    <div id="result-screen" class="screen">
+        <h2 id="final-score" style="text-align:center; font-size:2rem; color:var(--primary);">0 / 0</h2>
+        <div id="result-scroll" style="max-height:300px; overflow-y:auto; margin:20px 0; border:2px solid #f1f5f9; border-radius:12px;"></div>
+        <button class="main-btn" id="retry-wrong-btn" style="background:var(--expert); color:white; margin-bottom:10px;" onclick="initQuiz(true)">間違えた問題だけで再挑戦</button>
+        <button class="main-btn" style="background:#e2e8f0; color:#475569;" onclick="location.reload()">ホームへ戻る</button>
+    </div>
+
+    <script>
+        // 1番から118番までの全元素データ
+        const FULL_ELEMENTS = [
+            {n:1,s:"H",m:"水素",t:"非金属",sh:"1",p:1,g:1}, {n:2,s:"He",m:"ヘリウム",t:"貴ガス",sh:"2",p:1,g:18},
+            {n:3,s:"Li",m:"リチウム",t:"アルカリ金属",sh:"1",p:2,g:1}, {n:4,s:"Be",m:"ベリリウム",t:"アルカリ土類金属",sh:"2",p:2,g:2},
+            {n:5,s:"B",m:"ホウ素",t:"類金属",sh:"3",p:2,g:13}, {n:6,s:"C",m:"炭素",t:"非金属",sh:"4",p:2,g:14},
+            {n:7,s:"N",m:"窒素",t:"非金属",sh:"5",p:2,g:15}, {n:8,s:"O",m:"酸素",t:"非金属",sh:"6",p:2,g:16},
+            {n:9,s:"F",m:"フッ素",t:"ハロゲン",sh:"7",p:2,g:17}, {n:10,s:"Ne",m:"ネオン",t:"貴ガス",sh:"8",p:2,g:18},
+            {n:11,s:"Na",m:"ナトリウム",t:"アルカリ金属",sh:"1",p:3,g:1}, {n:12,s:"Mg",m:"マグネシウム",t:"アルカリ土類金属",sh:"2",p:3,g:2},
+            {n:13,s:"Al",m:"アルミニウム",t:"基本金属",sh:"3",p:3,g:13}, {n:14,s:"Si",m:"ケイ素",t:"類金属",sh:"4",p:3,g:14},
+            {n:15,s:"P",m:"リン",t:"非金属",sh:"5",p:3,g:15}, {n:16,s:"S",m:"硫黄",t:"非金属",sh:"6",p:3,g:16},
+            {n:17,s:"Cl",m:"塩素",t:"ハロゲン",sh:"7",p:3,g:17}, {n:18,s:"Ar",m:"アルゴン",t:"貴ガス",sh:"8",p:3,g:18},
+            {n:19,s:"K",m:"カリウム",t:"アルカリ金属",sh:"1",p:4,g:1}, {n:20,s:"Ca",m:"カルシウム",t:"アルカリ土類金属",sh:"2",p:4,g:2},
+            {n:21,s:"Sc",m:"スカンジウム",t:"遷移金属",sh:"2",p:4,g:3}, {n:22,s:"Ti",m:"チタン",t:"遷移金属",sh:"2",p:4,g:4},
+            {n:23,s:"V",m:"バナジウム",t:"遷移金属",sh:"2",p:4,g:5}, {n:24,s:"Cr",m:"クロム",t:"遷移金属",sh:"1",p:4,g:6},
+            {n:25,s:"Mn",m:"マンガン",t:"遷移金属",sh:"2",p:4,g:7}, {n:26,s:"Fe",m:"鉄",t:"遷移金属",sh:"2",p:4,g:8},
+            {n:27,s:"Co",m:"コバルト",t:"遷移金属",sh:"2",p:4,g:9}, {n:28,s:"Ni",m:"ニッケル",t:"遷移金属",sh:"2",p:4,g:10},
+            {n:29,s:"Cu",m:"銅",t:"遷移金属",sh:"1",p:4,g:11}, {n:30,s:"Zn",m:"亜鉛",t:"遷移金属",sh:"2",p:4,g:12},
+            {n:31,s:"Ga",m:"ガリウム",t:"基本金属",sh:"3",p:4,g:13}, {n:32,s:"Ge",m:"ゲルマニウム",t:"類金属",sh:"4",p:4,g:14},
+            {n:33,s:"As",m:"ヒ素",t:"類金属",sh:"5",p:4,g:15}, {n:34,s:"Se",m:"セレン",t:"非金属",sh:"6",p:4,g:16},
+            {n:35,s:"Br",m:"臭素",t:"ハロゲン",sh:"7",p:4,g:17}, {n:36,s:"Kr",m:"クリプトン",t:"貴ガス",sh:"8",p:4,g:18},
+            {n:37,s:"Rb",m:"ルビジウム",t:"アルカリ金属",sh:"1",p:5,g:1}, {n:38,s:"Sr",m:"ストロンチウム",t:"アルカリ土類金属",sh:"2",p:5,g:2},
+            {n:39,s:"Y",m:"イットリウム",t:"遷移金属",sh:"2",p:5,g:3}, {n:40,s:"Zr",m:"ジルコニウム",t:"遷移金属",sh:"2",p:5,g:4},
+            {n:41,s:"Nb",m:"ニオブ",t:"遷移金属",sh:"1",p:5,g:5}, {n:42,s:"Mo",m:"モリブデン",t:"遷移金属",sh:"1",p:5,g:6},
+            {n:43,s:"Tc",m:"テクネチウム",t:"遷移金属",sh:"1",p:5,g:7}, {n:44,s:"Ru",m:"ルテニウム",t:"遷移金属",sh:"1",p:5,g:8},
+            {n:45,s:"Rh",m:"ロジウム",t:"遷移金属",sh:"1",p:5,g:9}, {n:46,s:"Pd",m:"パラジウム",t:"遷移金属",sh:"18",p:5,g:10},
+            {n:47,s:"Ag",m:"銀",t:"遷移金属",sh:"1",p:5,g:11}, {n:48,s:"Cd",m:"カドミウム",t:"遷移金属",sh:"2",p:5,g:12},
+            {n:49,s:"In",m:"インジウム",t:"基本金属",sh:"3",p:5,g:13}, {n:50,s:"Sn",m:"スズ",t:"基本金属",sh:"4",p:5,g:14},
+            {n:51,s:"Sb",m:"アンチモン",t:"類金属",sh:"5",p:5,g:15}, {n:52,s:"Te",m:"テルル",t:"類金属",sh:"6",p:5,g:16},
+            {n:53,s:"I",m:"ヨウ素",t:"ハロゲン",sh:"7",p:5,g:17}, {n:54,s:"Xe",m:"キセノン",t:"貴ガス",sh:"8",p:5,g:18},
+            {n:55,s:"Cs",m:"セシウム",t:"アルカリ金属",sh:"1",p:6,g:1}, {n:56,s:"Ba",m:"バリウム",t:"アルカリ土類金属",sh:"2",p:6,g:2},
+            {n:57,s:"La",m:"ランタン",t:"ランタノイド",sh:"2",p:6,g:3}, {n:58,s:"Ce",m:"セリウム",t:"ランタノイド",sh:"2",p:6,g:3},
+            {n:59,s:"Pr",m:"プラセオジム",t:"ランタノイド",sh:"2",p:6,g:3}, {n:60,s:"Nd",m:"ネオジム",t:"ランタノイド",sh:"2",p:6,g:3},
+            {n:61,s:"Pm",m:"プロメチウム",t:"ランタノイド",sh:"2",p:6,g:3}, {n:62,s:"Sm",m:"サマリウム",t:"ランタノイド",sh:"2",p:6,g:3},
+            {n:63,s:"Eu",m:"ユウロピウム",t:"ランタノイド",sh:"2",p:6,g:3}, {n:64,s:"Gd",m:"ガドリニウム",t:"ランタノイド",sh:"2",p:6,g:3},
+            {n:65,s:"Tb",m:"テルビウム",t:"ランタノイド",sh:"2",p:6,g:3}, {n:66,s:"Dy",m:"ジスプロシウム",t:"ランタノイド",sh:"2",p:6,g:3},
+            {n:67,s:"Ho",m:"ホルミウム",t:"ランタノイド",sh:"2",p:6,g:3}, {n:68,s:"Er",m:"エルビウム",t:"ランタノイド",sh:"2",p:6,g:3},
+            {n:69,s:"Tm",m:"ツリウム",t:"ランタノイド",sh:"2",p:6,g:3}, {n:70,s:"Yb",m:"イッテルビウム",t:"ランタノイド",sh:"2",p:6,g:3},
+            {n:71,s:"Lu",m:"ルテチウム",t:"ランタノイド",sh:"2",p:6,g:3}, {n:72,s:"Hf",m:"ハフニウム",t:"遷移金属",sh:"2",p:6,g:4},
+            {n:73,s:"Ta",m:"タンタル",t:"遷移金属",sh:"2",p:6,g:5}, {n:74,s:"W",m:"タングステン",t:"遷移金属",sh:"2",p:6,g:6},
+            {n:75,s:"Re",m:"レニウム",t:"遷移金属",sh:"2",p:6,g:7}, {n:76,s:"Os",m:"オスミウム",t:"遷移金属",sh:"2",p:6,g:8},
+            {n:77,s:"Ir",m:"イリジウム",t:"遷移金属",sh:"2",p:6,g:9}, {n:78,s:"Pt",m:"白金",t:"遷移金属",sh:"1",p:6,g:10},
+            {n:79,s:"Au",m:"金",t:"遷移金属",sh:"1",p:6,g:11}, {n:80,s:"Hg",m:"水銀",t:"遷移金属",sh:"2",p:6,g:12},
+            {n:81,s:"Tl",m:"タリウム",t:"基本金属",sh:"3",p:6,g:13}, {n:82,s:"Pb",m:"鉛",t:"基本金属",sh:"4",p:6,g:14},
+            {n:83,s:"Bi",m:"ビスマス",t:"基本金属",sh:"5",p:6,g:15}, {n:84,s:"Po",m:"ポロニウム",t:"基本金属",sh:"6",p:6,g:16},
+            {n:85,s:"At",m:"アスタチン",t:"ハロゲン",sh:"7",p:6,g:17}, {n:86,s:"Rn",m:"ラドン",t:"貴ガス",sh:"8",p:6,g:18},
+            {n:87,s:"Fr",m:"フランシウム",t:"アルカリ金属",sh:"1",p:7,g:1}, {n:88,s:"Ra",m:"ラジウム",t:"アルカリ土類金属",sh:"2",p:7,g:2},
+            {n:89,s:"Ac",m:"アクチニウム",t:"アクチノイド",sh:"2",p:7,g:3}, {n:90,s:"Th",m:"トリウム",t:"アクチノイド",sh:"2",p:7,g:3},
+            {n:91,s:"Pa",m:"プロトアクチニウム",t:"アクチノイド",sh:"2",p:7,g:3}, {n:92,s:"U",m:"ウラン",t:"アクチノイド",sh:"2",p:7,g:3},
+            {n:93,s:"Np",m:"ネプツニウム",t:"アクチノイド",sh:"2",p:7,g:3}, {n:94,s:"Pu",m:"プルトニウム",t:"アクチノイド",sh:"2",p:7,g:3},
+            {n:95,s:"Am",m:"アメリシウム",t:"アクチノイド",sh:"2",p:7,g:3}, {n:96,s:"Cm",m:"キュリウム",t:"アクチノイド",sh:"2",p:7,g:3},
+            {n:97,s:"Bk",m:"バークリウム",t:"アクチノイド",sh:"2",p:7,g:3}, {n:98,s:"Cf",m:"カリホルニウム",t:"アクチノイド",sh:"2",p:7,g:3},
+            {n:99,s:"Es",m:"アインスタイニウム",t:"アクチノイド",sh:"2",p:7,g:3}, {n:100,s:"Fm",m:"フェルミウム",t:"アクチノイド",sh:"2",p:7,g:3},
+            {n:101,s:"Md",m:"メンデレビウム",t:"アクチノイド",sh:"2",p:7,g:3}, {n:102,s:"No",m:"ノーベリウム",t:"アクチノイド",sh:"2",p:7,g:3},
+            {n:103,s:"Lr",m:"ローレンシウム",t:"アクチノイド",sh:"2",p:7,g:3}, {n:104,s:"Rf",m:"ラザホージウム",t:"遷移金属",sh:"2",p:7,g:4},
+            {n:105,s:"Db",m:"ドブニウム",t:"遷移金属",sh:"2",p:7,g:5}, {n:106,s:"Sg",m:"シーボーギウム",t:"遷移金属",sh:"2",p:7,g:6},
+            {n:107,s:"Bh",m:"ボーリウム",t:"遷移金属",sh:"2",p:7,g:7}, {n:108,s:"Hs",m:"ハッシウム",t:"遷移金属",sh:"2",p:7,g:8},
+            {n:109,s:"Mt",m:"マイトネリウム",t:"遷移金属",sh:"2",p:7,g:9}, {n:110,s:"Ds",m:"ダームスタチウム",t:"遷移金属",sh:"2",p:7,g:10},
+            {n:111,s:"Rg",m:"レントゲニウム",t:"遷移金属",sh:"1",p:7,g:11}, {n:112,s:"Cn",m:"コペルニシウム",t:"遷移金属",sh:"2",p:7,g:12},
+            {n:113,s:"Nh",m:"ニホニウム",t:"基本金属",sh:"3",p:7,g:13}, {n:114,s:"Fl",m:"フレロビウム",t:"基本金属",sh:"4",p:7,g:14},
+            {n:115,s:"Mc",m:"モスコビウム",t:"基本金属",sh:"5",p:7,g:15}, {n:116,s:"Lv",m:"リバモリウム",t:"基本金属",sh:"6",p:7,g:16},
+            {n:117,s:"Ts",m:"テネシン",t:"ハロゲン",sh:"7",p:7,g:17}, {n:118,s:"Og",m:"オガネソン",t:"貴ガス",sh:"8",p:7,g:18}
+        ];
+
+        let quizData = [];
+        let currentIdx = 0;
+        let score = 0;
+        let resultsLog = [];
+        let difficultyCount = 0;
+
+        // UI 連動設定
+        const lvCbs = document.querySelectorAll('.lv-cb');
+        const expertCb = document.getElementById('expert-cb');
+        const expertLabel = document.getElementById('expert-label');
+        const expertText = document.getElementById('expert-text');
+
+        lvCbs.forEach(cb => {
+            cb.addEventListener('change', () => {
+                const checked = Array.from(lvCbs).filter(c => c.checked);
+                if (checked.length === 5) {
+                    expertCb.checked = true;
+                    setExpertEffect(true);
+                    lvCbs.forEach(c => c.checked = false);
+                } else if (cb.checked) {
+                    expertCb.checked = false;
+                    setExpertEffect(false);
+                }
+            });
+        });
+
+        expertCb.addEventListener('change', (e) => {
+            if (e.target.checked) {
+                lvCbs.forEach(c => c.checked = false);
+                setExpertEffect(true);
+            } else {
+                setExpertEffect(false);
+            }
+        });
+
+        function setExpertEffect(active) {
+            if (active) {
+                expertLabel.classList.add('expert-flame-active');
+                expertText.innerHTML = '🔥 玄人モード発動中 🔥';
+            } else {
+                expertLabel.classList.remove('expert-flame-active');
+                expertText.innerHTML = '玄人 (すべて)';
+            }
+        }
+
+        // クイズ初期化
+        function initQuiz(isRetry) {
+            if (isRetry) {
+                quizData = resultsLog.filter(r => !r.ok).map(r => r.el);
+            } else {
+                const selected = [];
+                if (expertCb.checked) {
+                    selected.push([1, 118]);
+                    difficultyCount = 6;
+                } else {
+                    difficultyCount = 0;
+                    lvCbs.forEach(cb => {
+                        if (cb.checked) {
+                            selected.push([parseInt(cb.dataset.min), parseInt(cb.dataset.max)]);
+                            difficultyCount++;
+                        }
+                    });
+                }
+
+                if (selected.length === 0) return alert('難易度を選択してください');
+
+                quizData = [];
+                selected.forEach(range => {
+                    const subset = FULL_ELEMENTS.filter(e => e.n >= range[0] && e.n <= range[1]);
+                    quizData = quizData.concat(subset);
+                });
+
+                if (document.getElementById('shuffle-toggle').checked) {
+                    quizData.sort(() => Math.random() - 0.5);
+                } else {
+                    quizData.sort((a, b) => a.n - b.n);
+                }
+            }
+
+            if (quizData.length === 0) return;
+            currentIdx = 0; score = 0; resultsLog = [];
+            showScreen('quiz-screen');
+            renderQuestion();
+        }
+
+        function renderQuestion() {
+            const el = quizData[currentIdx];
+            const format = document.querySelector('input[name="format"]:checked').value;
+            
+            // UI更新
+            document.getElementById('progress-fill').style.width = `${(currentIdx / quizData.length) * 100}%`;
+            document.getElementById('q-count-display').textContent = `${currentIdx + 1} / ${quizData.length}`;
+            document.getElementById('q-num-display').textContent = `No. ${el.n}`;
+            document.getElementById('shell-display').textContent = el.sh;
+            document.getElementById('tag-container').innerHTML = `
+                <span class="tag">${el.t}</span>
+                <span class="tag">${el.p}周期 / ${el.g}族</span>
+            `;
+
+            let questionText = "";
+            let correctValue = "";
+
+            if (format === 'sym2name') {
+                questionText = el.s;
+                correctValue = el.m;
+            } else if (format === 'name2sym') {
+                questionText = el.m;
+                correctValue = el.s;
+            } else {
+                questionText = `原子番号 ${el.n}`;
+                correctValue = `${el.s} (${el.m})`;
+            }
+
+            document.getElementById('q-main').textContent = questionText;
+
+            // 選択肢作成
+            let options = [correctValue];
+            const others = FULL_ELEMENTS.filter(e => e.n !== el.n);
+            others.sort(() => Math.random() - 0.5);
+            
+            for (let i = 0; i < 4; i++) {
+                let val = "";
+                if (format === 'sym2name') val = others[i].m;
+                else if (format === 'name2sym') val = others[i].s;
+                else val = `${others[i].s} (${others[i].m})`;
+                options.push(val);
+            }
+            options.sort(() => Math.random() - 0.5);
+
+            const grid = document.getElementById('options-grid');
+            grid.innerHTML = "";
+            options.forEach(opt => {
+                const btn = document.createElement('button');
+                btn.className = 'option-btn';
+                btn.textContent = opt;
+                btn.onclick = () => handleAnswer(btn, opt === correctValue, el, correctValue);
+                grid.appendChild(btn);
+            });
+        }
+
+        function handleAnswer(btn, isCorrect, el, correctValue) {
+            const btns = document.querySelectorAll('.option-btn');
+            btns.forEach(b => b.disabled = true);
+
+            if (isCorrect) {
+                btn.classList.add('btn-correct');
+                score++;
+            } else {
+                btn.classList.add('btn-incorrect');
+                // 正解を光らせる
+                btns.forEach(b => {
+                    if (b.textContent === correctValue) b.classList.add('btn-correct');
+                });
+            }
+
+            resultsLog.push({ el, ok: isCorrect, correctStr: correctValue });
+
+            setTimeout(() => {
+                currentIdx++;
+                if (currentIdx < quizData.length) {
+                    renderQuestion();
+                } else {
+                    showFinalResult();
+                }
+            }, 700);
+        }
+
+        function showFinalResult() {
+            showScreen('result-screen');
+            document.getElementById('final-score').textContent = `${quizData.length}問中 ${score}問正解！`;
+            
+            const scroll = document.getElementById('result-scroll');
+            scroll.innerHTML = resultsLog.map(r => `
+                <div class="result-item ${r.ok ? '' : 'wrong'}">
+                    <span><b>${r.el.n}.</b> ${r.el.s} (${r.el.m})</span>
+                    <span>${r.ok ? '✅ OK' : '❌ 正解: ' + r.correctStr}</span>
+                </div>
+            `).join('');
+
+            document.getElementById('retry-wrong-btn').style.display = (score === quizData.length) ? 'none' : 'block';
+
+            if (score === quizData.length) {
+                triggerCelebration();
+            }
+        }
+
+        function triggerCelebration() {
+            const duration = 3 * 1000;
+            const animationEnd = Date.now() + duration;
+
+            if (difficultyCount === 1) {
+                confetti({ particleCount: 100, spread: 70, origin: { y: 0.6 }, colors: ['#fbbf24'] });
+            } else if (difficultyCount <= 2) {
+                confetti({ particleCount: 200, spread: 100, origin: { y: 0.6 } });
+            } else if (difficultyCount <= 3) {
+                confetti({ particleCount: 300, spread: 160, origin: { y: 0.6 } });
+            } else if (difficultyCount === 4) {
+                confetti({ particleCount: 400, shapes: ['star'], spread: 180 });
+            } else {
+                // 5つ or 玄人レベル
+                const interval = setInterval(function() {
+                    const timeLeft = animationEnd - Date.now();
+                    if (timeLeft <= 0) return clearInterval(interval);
+                    confetti({ particleCount: 10, angle: 60, spread: 55, origin: { x: 0 }, colors: ['#ff0000', '#00ff00', '#0000ff', '#ffff00'] });
+                    confetti({ particleCount: 10, angle: 120, spread: 55, origin: { x: 1 }, colors: ['#ff0000', '#00ff00', '#0000ff', '#ffff00'] });
+                }, 150);
+            }
+        }
+
+        function handleExit() {
+            if (confirm('クイズを終了してウィンドウを閉じますか？')) {
+                window.close();
+            }
+        }
+
+        function showScreen(id) {
+            document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+            document.getElementById(id).classList.add('active');
+        }
+    </script>
+</body>
+</html>
